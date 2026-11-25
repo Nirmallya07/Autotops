@@ -315,6 +315,33 @@ button:disabled {
     margin: 5px 0;
 }
 
+.ai-confidence {
+    margin: 10px 0 12px;
+}
+
+.ai-confidence-heading {
+    margin-bottom: 6px;
+}
+
+.ai-confidence-track {
+    height: 7px;
+    margin: 6px 0;
+    overflow: hidden;
+    border-radius: 999px;
+    background: #263653;
+}
+
+.ai-confidence-track span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: #7da2ff;
+}
+
+.ai-confidence .muted {
+    font-size: 11px;
+}
+
 .ai-analysis ul {
     margin: 6px 0;
     padding-left: 20px;
