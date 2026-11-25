@@ -94,6 +94,28 @@ function esc(v) {
 }
 
 
+
+function confidenceMarkup(value) {
+    // Diagnosis confidence is a normalized 0..1 score from the AI pipeline.
+    if (typeof value !== "number" || !Number.isFinite(value) || value < 0 || value > 1) {
+        return '<div><b>AI confidence:</b> Not available</div>';
+    }
+
+    const percent = Math.round(value * 100);
+    return `
+        <div class="ai-confidence">
+            <div class="ai-confidence-heading"><b>AI confidence:</b> ${percent}%</div>
+            <div class="ai-confidence-track" role="meter"
+                aria-label="AI confidence" aria-valuemin="0" aria-valuemax="100"
+                aria-valuenow="${percent}">
+                <span style="width: ${percent}%"></span>
+            </div>
+            <div class="muted">Model confidence estimate; not a measure of recovery probability.</div>
+        </div>
+    `;
+}
+
+
 async function loadAiAnalysis(incidentId) {
     const target = document.getElementById("ai-analysis-" + incidentId);
     if (!target) return;
@@ -123,6 +145,7 @@ async function loadAiAnalysis(incidentId) {
             <div><b>Lifecycle:</b> ${esc(lifecycle.current_status || "Not recorded")}</div>
             <div><b>AI engine:</b> ${esc(diagnosis.diagnoser || "Unknown")}${diagnosis.model ? " · Model: " + esc(diagnosis.model) : ""}</div>
             <div><b>Diagnosis:</b> ${esc(diagnosis.root_cause || diagnosis.summary || diagnosis.description || "Not available")}</div>
+            ${confidenceMarkup(diagnosis.confidence)}
             <div><b>Recommended diagnostic action:</b> ${esc(diagnosis.recommended_action || "-")}</div>
             <div><b>Live health:</b> ${esc(health.status || "Not available")}</div>
             <div><b>Health reason:</b> ${esc(health.reason || "-")}</div>
