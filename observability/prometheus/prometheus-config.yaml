@@ -1,0 +1,14 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: prometheus-config
+  namespace: default
+data:
+  prometheus.yml: |
+    global:
+      scrape_interval: 15s
+    scrape_configs:
+      - job_name: "autotops-demo"
+        metrics_path: /metrics
+        static_configs:
+          - targets: ["autotops-demo.default.svc.cluster.local:5000"]
