@@ -2,12 +2,16 @@ FROM python:3.12-slim
 
 WORKDIR /app
 
-COPY requirements.txt .
+ENV PYTHONDONTWRITEBYTECODE=1
+ENV PYTHONUNBUFFERED=1
 
+COPY requirements.txt .
 RUN pip install --no-cache-dir --default-timeout=120 -r requirements.txt
 
-COPY app/ ./app/
+# The dashboard reads incident records and serves the AI pipeline's output.
+# Copy the project modules needed by the dashboard and its local demo workflow.
+COPY . .
 
-EXPOSE 5000
+EXPOSE 10000
 
-CMD ["python", "app/app.py"]
+CMD ["python", "dashboard/server.py"]
