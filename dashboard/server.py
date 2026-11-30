@@ -3,6 +3,8 @@ import json, os, re, subprocess, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
+from urllib.request import Request, urlopen
+from urllib.error import HTTPError, URLError
 
 ROOT = Path(__file__).resolve().parent.parent
 INCIDENT_DIR = ROOT / "scripts" / "member2_incidents"
@@ -151,6 +153,64 @@ def log_tail():
     return "\n".join(LOG_FILE.read_text(errors="replace").splitlines()[-80:])
 
 class Handler(BaseHTTPRequestHandler):
+    def proxy_local(self, method, path):
+        backend = os.environ.get("AUTOTOPS_LOCAL_BACKEND_URL", "").rstrip("/")
+        token = os.environ.get("AUTOTOPS_LOCAL_BACKEND_TOKEN", "")
+
+        if not backend or len(token) < 32:
+            return self.send_json({"ok": False, "message": "Local backend is not configured."}, 503)
+
+        if method == "GET":
+            allowed = (
+                path in ("/api/status", "/api/health")
+                or re.fullmatch(r"/api/incidents/INC-[A-Za-z0-9_-]+", path)
+            )
+        else:
+            allowed = path in ("/api/demo/crash", "/api/demo/oom")
+
+        if not allowed:
+            return self.send_json({"ok": False, "message": "Route not allowed."}, 404)
+
+        body = b""
+        if method == "POST":
+            length = int(self.headers.get("Content-Length", "0"))
+            if length > 1024 * 1024:
+                return self.send_json({"ok": False, "message": "Request too large."}, 413)
+            body = self.rfile.read(length) if length else b""
+
+        request = Request(
+            backend + path,
+            data=body if method == "POST" else None,
+            headers={
+                "Authorization": "Bearer " + token,
+                "Content-Type": "application/json",
+            },
+            method=method,
+        )
+
+        try:
+            with urlopen(request, timeout=150) as response:
+                result = response.read()
+                self.send_response(response.status)
+                self.send_header("Content-Type", response.headers.get("Content-Type", "application/json"))
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Content-Length", str(len(result)))
+                self.end_headers()
+                self.wfile.write(result)
+        except HTTPError as error:
+            result = error.read()
+            self.send_response(error.code)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(result)))
+            self.end_headers()
+            self.wfile.write(result)
+        except (URLError, TimeoutError) as error:
+            return self.send_json({
+                "ok": False,
+                "message": "Local AutoTops backend is unreachable.",
+                "detail": str(error),
+            }, 502)
+
     def send_json(self, data, code=200):
         body = json.dumps(data).encode()
         self.send_response(code); self.send_header("Content-Type", "application/json")
@@ -164,6 +224,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
     def do_GET(self):
         path = urlparse(self.path).path
+        if path.startswith("/api/") and os.environ.get("AUTOTOPS_LOCAL_BACKEND_URL"):
+            return self.proxy_local("GET", path)
         if path == "/": return self.serve_file(ROOT/"dashboard"/"index.html", "text/html; charset=utf-8")
         if path == "/dashboard.css": return self.serve_file(ROOT/"dashboard"/"dashboard.css", "text/css; charset=utf-8")
         if path == "/dashboard.js": return self.serve_file(ROOT/"dashboard"/"dashboard.js", "application/javascript; charset=utf-8")
@@ -180,6 +242,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_error(404)
     def do_POST(self):
         path = urlparse(self.path).path
+        if path.startswith("/api/") and os.environ.get("AUTOTOPS_LOCAL_BACKEND_URL"):
+            return self.proxy_local("POST", path)
         if path in ("/api/demo/crash", "/api/demo/oom"):
             kind = "crash" if path.endswith("crash") else "oom"
             allowed, message = demo_preflight()
