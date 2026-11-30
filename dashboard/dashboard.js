@@ -176,45 +176,50 @@ async function loadAiAnalysis(incidentId) {
 function render(d) {
     let c = d.cluster || {};
     let p = (c.pods || [])[0];
+    const cloudDemo = d.mode === "cloud_demo";
 
     let running = p && p.ready && p.phase === "Running";
-    let triggerAvailable = c.available && c.trigger_available === true;
+    let triggerAvailable = cloudDemo || (c.available && c.trigger_available === true);
 
     // Keep demo controls unavailable unless Kubernetes reports a running,
     // non-terminating application pod.
     document.querySelectorAll(".actions button").forEach(button => {
         button.disabled = !triggerAvailable || d.demo?.state === "running";
-        button.title = triggerAvailable
-            ? ""
-            : "No running application pod is available to trigger an incident.";
+        button.title = cloudDemo
+            ? "Creates a clearly labelled simulated incident; it does not contact Kubernetes."
+            : (triggerAvailable ? "" : "No running application pod is available to trigger an incident.");
     });
 
 
     // Overall cluster status
     document.getElementById("overall").textContent =
-        c.available ? "CLUSTER CONNECTED" : "CLUSTER UNAVAILABLE";
+        cloudDemo ? "CLOUD DEMO MODE" : (c.available ? "CLUSTER CONNECTED" : "CLUSTER UNAVAILABLE");
+    const modeNotice = document.getElementById("modeNotice");
+    if (modeNotice) {
+        modeNotice.hidden = !cloudDemo;
+        modeNotice.textContent = cloudDemo
+            ? "Cloud demo mode: buttons create labelled simulated incidents. No live Kubernetes cluster, Ollama model or remediation executor is connected."
+            : "Live cluster mode: incidents are collected from the configured Kubernetes cluster.";
+    }
 
 
     // Application status
     document.getElementById("appState").textContent =
-        running ? "RUNNING" : statusText(p);
+        cloudDemo ? "DEMO WORKLOAD" : (running ? "RUNNING" : statusText(p));
 
     document.getElementById("appDetail").textContent =
-        p ? "Pod name : " + p.name: (c.error || "No pod found");
+        cloudDemo ? "Illustrative workload; no live pod is attached."
+            : (p ? "Pod name : " + p.name : (c.error || "No pod found"));
 
     // Kubernetes status
     document.getElementById("k8sState").textContent =
-        c.available ? "CONNECTED" : "OFFLINE";
+        cloudDemo ? "SIMULATION" : (c.available ? "CONNECTED" : "OFFLINE");
 
     document.getElementById("k8sDetail").textContent =
-        c.available
-            ? (
-                (c.deployment?.ready || 0) +
-                "/" +
-                (c.deployment?.desired || 0) +
-                " deployment replicas ready"
-            )
-            : c.error;
+        cloudDemo ? "No live Kubernetes API connection"
+            : (c.available
+                ? ((c.deployment?.ready || 0) + "/" + (c.deployment?.desired || 0) + " deployment replicas ready")
+                : c.error);
 
 
     // Watcher status
@@ -222,9 +227,8 @@ function render(d) {
         d.demo?.state === "running" ? "PROCESSING" : "READY";
 
     document.getElementById("watcherDetail").textContent =
-        d.demo?.state === "running"
-            ? "Collecting failure evidence"
-            : "Deterministic failure detection";
+        cloudDemo ? "Cloud demo simulator (not live cluster detection)"
+            : (d.demo?.state === "running" ? "Collecting failure evidence" : "Deterministic failure detection");
 
 
     // Demo status
@@ -234,22 +238,26 @@ function render(d) {
     document.getElementById("demoMessage").textContent =
         d.demo?.state === "running"
             ? (d.demo?.message || "Demo is running...")
-            : (!c.available
-                ? "Kubernetes is unavailable. Connect to the cluster before triggering an incident."
-                : (!c.trigger_available
-                    ? ((c.pods || []).length === 0
-                        ? "No pods available for this application. Start or restore the application before triggering an incident."
-                        : "No running pods available to trigger an incident. Wait for a pod to become Running, then try again.")
-                    : (d.demo?.message || "Ready for a controlled failure.")));
+            : (cloudDemo
+                ? (d.demo?.message || "Cloud demo ready. Triggering a button creates a clearly labelled simulated incident.")
+                : (!c.available
+                    ? "Kubernetes is unavailable. Connect to the cluster before triggering an incident."
+                    : (!c.trigger_available
+                        ? ((c.pods || []).length === 0
+                            ? "No pods available for this application. Start or restore the application before triggering an incident."
+                            : "No running pods available to trigger an incident. Wait for a pod to become Running, then try again.")
+                        : (d.demo?.message || "Ready for a controlled failure."))));
 
 
     // Pod badge
     document.getElementById("podBadge").textContent =
-        p ? statusText(p) : "UNKNOWN";
+        cloudDemo ? "SIMULATED" : (p ? statusText(p) : "UNKNOWN");
 
 
     // Pod information
-    document.getElementById("podInfo").innerHTML = p
+    document.getElementById("podInfo").innerHTML = cloudDemo
+        ? "No live pod is connected. The failure buttons generate simulated records only."
+        : (p
         ? `
             <div><b>Name:</b> ${esc(p.name)}</div>
             <div><b>Phase:</b> ${esc(p.phase)}</div>
@@ -259,7 +267,7 @@ function render(d) {
             <div><b>Last termination:</b> ${esc(p.last_reason || "-")}</div>
             <div><b>Last exit code:</b> ${p.last_exit ?? "-"}</div>
         `
-        : "No pod data yet.";
+        : "No pod data yet.");
 
 
     // Incident list
@@ -271,6 +279,7 @@ function render(d) {
                 <strong>
                     ${esc(i.failure_type || "Unknown failure")}
                     · ${esc(i.severity || "")}
+                    ${i.simulated ? " · SIMULATED" : ""}
                 </strong>
 
                 <div class="meta">
