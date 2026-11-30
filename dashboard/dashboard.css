@@ -405,14 +405,3 @@ footer {
         grid-template-columns: 1fr;
     }
 }
-
-/* Cloud demo / live-cluster mode notice */
-.mode-notice {
-    margin: 0 0 18px;
-    padding: 13px 16px;
-    border: 1px solid #8a6a2d;
-    border-radius: 10px;
-    background: rgba(105, 75, 20, 0.20);
-    color: #f3d89c;
-    font-size: 13px;
-}
