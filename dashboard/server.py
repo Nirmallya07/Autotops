@@ -192,6 +192,8 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args): return
 
 if __name__ == "__main__":
+    port = int(os.environ.get("PORT", "8000"))
+    host = "0.0.0.0"
     set_status("idle", "", "Ready")
-    print("AutoTops dashboard: http://127.0.0.1:8000")
-    ThreadingHTTPServer(("127.0.0.1", 8000), Handler).serve_forever()
+    print(f"AutoTops dashboard listening on {host}:{port}")
+    ThreadingHTTPServer((host, port), Handler).serve_forever()
